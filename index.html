@@ -348,11 +348,23 @@ function build(){
       const f = document.createElement('iframe');
       f.title = `第 ${i+1} 格：${u}`;
       f.setAttribute('allow', 'autoplay; fullscreen; clipboard-write');
-      f.addEventListener('load', () => setStatus('done', u), {once: true});
+      f.addEventListener('load', () => {
+        setStatus('done', u);
+        try { follow(f.contentWindow.location.href); } catch (e) {} /* 同網站才讀得到 */
+      });
       setStatus('load');
       f.src = u;
       phone.appendChild(f);
+      cell._frame = f;
     };
+    /* 格子裡換頁時更新網址列（不重新載入） */
+    const follow = href => {
+      if (typeof href !== 'string' || !/^https?:\/\//i.test(href)) return;
+      if (href === st.urls[i] || document.activeElement === inp) return;
+      st.urls[i] = href; inp.value = href; link.href = href; save();
+      if (cell._frame) cell._frame.title = `第 ${i+1} 格：${href}`;
+    };
+    cell._follow = follow;
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') load(); });
     inp.addEventListener('change', load);
     cell.querySelector('.rl').addEventListener('click', load);
@@ -384,6 +396,12 @@ function fitCell(cell, i){
   cell._sel.title = `${W} × ${H}，縮放 ${Math.round(k * 100)}%`;
 }
 function fit(){ grid.querySelectorAll('.cell').forEach((c, i) => fitCell(c, i)); }
+/* 接收格子裡網頁回報的網址（需搭配 UserScripts 腳本） */
+addEventListener('message', e => {
+  const d = e.data;
+  if (!d || d.type !== 'mpv-url') return;
+  grid.querySelectorAll('.cell').forEach(c => { if (c._frame && c._frame.contentWindow === e.source) c._follow(d.href); });
+});
 const ro = new ResizeObserver(fit);
 ro.observe(grid);
 
